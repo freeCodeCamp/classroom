@@ -1,3 +1,5 @@
+import { z } from 'zod';
+import { parseResponse } from './parseResponse';
 import type {
   FccUserDataByUserId,
   FccUserDataResponse,
@@ -5,6 +7,26 @@ import type {
 } from '../types/student';
 
 const MAX_USER_IDS_PER_REQUEST = 50;
+
+// Shapes of the freeCodeCamp API responses that Classroom reads.
+const userIdResponseSchema = z.object({
+  // Empty string when the user has not opted into classroom mode.
+  userId: z.string()
+});
+
+const userDataResponseSchema = z.object({
+  data: z.record(
+    z.string(),
+    z.array(
+      z.object({
+        id: z.string(),
+        challengeName: z.string().optional(),
+        completedDate: z.number(),
+        files: z.array(z.unknown()).optional()
+      })
+    )
+  )
+});
 
 function getFccApiUrl(): string | undefined {
   return process.env.FCC_API_URL;
@@ -47,7 +69,11 @@ export async function fetchUserIdByEmail(
     throw new Error('Failed to look up fCC user ID');
   }
 
-  return res.json();
+  return parseResponse(
+    userIdResponseSchema,
+    await res.json(),
+    'freeCodeCamp API get-user-id'
+  );
 }
 
 /**
@@ -91,7 +117,11 @@ export async function fetchUserData(
         throw new Error('Failed to fetch student data from fCC API');
       }
 
-      return res.json();
+      return parseResponse(
+        userDataResponseSchema,
+        await res.json(),
+        'freeCodeCamp API get-user-data'
+      );
     })
   );
 

@@ -20,10 +20,6 @@ export type Superblock = {
 
 export type SuperblockWithTitle = Superblock & { title: string };
 
-export type SuperblocksQueryData = {
-  superblocks?: Superblock[];
-};
-
 export type SuperblockDashedNameAndTitle = {
   dashedName: string;
   title: string;

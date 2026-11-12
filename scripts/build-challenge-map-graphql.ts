@@ -7,6 +7,8 @@ import type {
 } from '../types/challengeMap.ts';
 import { CURRICULUM_GRAPHQL_ENDPOINT } from '../util/curriculum/constants.ts';
 import { postCurriculumQuery } from '../util/curriculum/postCurriculumQuery.ts';
+import { challengeMapQueryDataSchema } from '../util/curriculum/responseSchemas.ts';
+import { parseResponse } from '../util/parseResponse.ts';
 
 /**
  * Build challenge map from freeCodeCamp GraphQL Curriculum Database
@@ -62,10 +64,11 @@ export async function fetchCurriculumData(): Promise<ChallengeMapQueryData> {
   console.log('🔄 Fetching curriculum from GraphQL API...');
   console.log(`   Endpoint: ${CURRICULUM_GRAPHQL_ENDPOINT}`);
 
-  return (await postCurriculumQuery(
+  const data = await postCurriculumQuery(
     CHALLENGE_MAP_QUERY,
     REQUEST_TIMEOUT_MS
-  )) as ChallengeMapQueryData;
+  );
+  return parseResponse(challengeMapQueryDataSchema, data, 'Curriculum GraphQL');
 }
 
 /**

@@ -53,7 +53,8 @@
     "react-dom": "^19.3.0",
     "react-multi-select-component": "4.3.4",
     "react-table": "^7.8.0",
-    "react-toastify": "^11.1.0"
+    "react-toastify": "^11.1.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",
