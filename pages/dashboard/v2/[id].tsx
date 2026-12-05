@@ -167,7 +167,7 @@ export async function getServerSideProps(
   // Curriculum (GraphQL) and student progress (fCC API or mock data) both
   // come from outside services. A failure in either becomes fetchError
   // instead of crashing the page.
-  let fetchError: string | null = null;
+  let fetchError: string | null;
   let showMockDataHint = false;
   let dashboardObjs: DashboardBlock[][] = [];
   let totalChallenges = 0;
