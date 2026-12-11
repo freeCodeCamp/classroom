@@ -17,6 +17,7 @@ const baseProps = {
   studentData: [],
   studentsAreEnrolledInSuperblocks: [],
   fetchError: null,
+  showMockDataHint: false,
   isEmpty: false,
   joinLink: 'http://localhost:3001/join/class-1',
   classroomName: 'Intro to Web Dev, Period 3',
@@ -56,6 +57,30 @@ describe('Classroom dashboard header', () => {
     ).toHaveLength(2);
   });
 
+  it('shows a note when no certifications are assigned and the class has students', () => {
+    renderPage({ certificationTitles: [], studentCount: 12 });
+
+    const region = screen.getByRole('region', { name: 'Certifications' });
+    expect(region).toBeVisible();
+    expect(region).toHaveTextContent('No certifications assigned');
+    expect(region).toHaveTextContent(
+      'Edit this class to select the certifications your students will work toward.'
+    );
+  });
+
+  it('shows the no certifications note even when the class has no students', () => {
+    renderPage({
+      certificationTitles: [],
+      isEmpty: true,
+      studentCount: 0
+    });
+
+    expect(
+      screen.getByRole('region', { name: 'Certifications' })
+    ).toHaveTextContent('No certifications assigned');
+    expect(screen.getByText('No students yet')).toBeVisible();
+  });
+
   it('copies the invite link', async () => {
     const writeText = vi.fn<() => Promise<void>>().mockResolvedValue();
     Object.assign(navigator, { clipboard: { writeText } });
@@ -88,9 +113,19 @@ describe('Classroom dashboard student states', () => {
   it('shows an error when students could not be loaded', () => {
     renderPage({ fetchError: 'FETCH_FAILED' });
 
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      "We couldn't load your students"
-    );
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent("We couldn't load your students");
+    expect(alert).toHaveTextContent('support@freecodecamp.org');
+    expect(alert).not.toHaveTextContent('pnpm run mock-fcc-data');
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+
+  it('explains how to start the mock data server when mock data fails in development', () => {
+    renderPage({ fetchError: 'NETWORK_ERROR', showMockDataHint: true });
+
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('pnpm run mock-fcc-data');
+    expect(alert).not.toHaveTextContent('support@freecodecamp.org');
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 
