@@ -77,6 +77,10 @@ describe('class page getServerSideProps', () => {
     } as unknown as Awaited<ReturnType<typeof prisma.classroom.findUnique>>);
   });
 
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   afterAll(() => {
     process.env = originalEnv;
   });
@@ -193,6 +197,7 @@ describe('class page getServerSideProps', () => {
 
   it('reports a fetch error when the fCC API fails', async () => {
     process.env.FCC_API_URL = 'http://localhost:3000';
+    vi.stubEnv('NODE_ENV', 'development');
     vi.mocked(prisma.user.findMany).mockResolvedValueOnce([]);
     vi.mocked(fetchClassroomStudentData).mockRejectedValue(new Error('503'));
 
@@ -201,6 +206,57 @@ describe('class page getServerSideProps', () => {
     )) as unknown as DashboardResult;
 
     expect(props.fetchError).toBe('FETCH_FAILED');
+    expect(props.showMockDataHint).toBe(false);
+  });
+
+  it('logs the failure and enables mock server guidance in development when mock data fails', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.mocked(fetchStudentData).mockResolvedValue({
+      error: 'NETWORK_ERROR',
+      data: null
+    });
+
+    const { props } = (await getServerSideProps(
+      context
+    )) as unknown as DashboardResult;
+
+    expect(props.fetchError).toBe('NETWORK_ERROR');
+    expect(props.showMockDataHint).toBe(true);
+    expect(console.error).toHaveBeenCalledWith(
+      expect.stringContaining('pnpm run mock-fcc-data')
+    );
+  });
+
+  it('does not expose mock server guidance outside development', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.mocked(fetchStudentData).mockResolvedValue({
+      error: 'NETWORK_ERROR',
+      data: null
+    });
+
+    const { props } = (await getServerSideProps(
+      context
+    )) as unknown as DashboardResult;
+
+    expect(props.fetchError).toBe('NETWORK_ERROR');
+    expect(props.showMockDataHint).toBe(false);
+    expect(console.error).toHaveBeenCalledWith(
+      'Unable to load mock student progress (NETWORK_ERROR).'
+    );
+  });
+
+  it('does not show mock server guidance when curriculum loading fails in development', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.mocked(getSuperBlockJsons).mockRejectedValueOnce(
+      new Error('GraphQL down')
+    );
+
+    const { props } = (await getServerSideProps(
+      context
+    )) as unknown as DashboardResult;
+
+    expect(props.fetchError).toBe('FETCH_FAILED');
+    expect(props.showMockDataHint).toBe(false);
   });
 
   it('builds the invite link from the configured app URL', async () => {

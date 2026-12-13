@@ -1,4 +1,10 @@
-import { Button, ControlLabel, FormControl, Panel } from '@freecodecamp/ui';
+import {
+  Button,
+  Callout,
+  ControlLabel,
+  FormControl,
+  Panel
+} from '@freecodecamp/ui';
 import type React from 'react';
 import DisplayNotification from './displayNotification';
 import JoinModeControl from './JoinModeControl';
@@ -51,11 +57,11 @@ export default function ClassroomHeader({
         {createdDate && ` · Created ${createdDate}`}
       </p>
 
-      {certificationTitles.length > 0 && (
-        <section aria-labelledby='class-certifications' className='mb-6'>
-          <h2 id='class-certifications' className='text-md'>
-            Certifications
-          </h2>
+      <section aria-labelledby='class-certifications' className='mb-6'>
+        <h2 id='class-certifications' className='text-md'>
+          Certifications
+        </h2>
+        {certificationTitles.length > 0 ? (
           <ul className='flex flex-wrap gap-2 m-0 p-0 list-none'>
             {certificationTitles.map(title => (
               <li
@@ -66,8 +72,15 @@ export default function ClassroomHeader({
               </li>
             ))}
           </ul>
-        </section>
-      )}
+        ) : (
+          <Callout variant='note' label='No certifications assigned'>
+            <p className='mb-0'>
+              Edit this class to select the certifications your students will
+              work toward.
+            </p>
+          </Callout>
+        )}
+      </section>
 
       <Panel className='mb-0'>
         <Panel.Heading>

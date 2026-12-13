@@ -60,20 +60,27 @@ export async function fetchClassroomStudentData(
  * @deprecated Use fetchClassroomStudentData with fCC API in production.
  */
 export async function fetchStudentData(): Promise<FetchStudentDataResult> {
-  if (!process.env.MOCK_USER_DATA_URL) {
+  const url = process.env.MOCK_USER_DATA_URL;
+  if (!url) {
     console.warn('MOCK_USER_DATA_URL is not defined.');
     return { error: 'MISSING_URL', data: null };
   }
   try {
-    const response = await fetch(process.env.MOCK_USER_DATA_URL);
+    const response = await fetch(url);
     if (!response.ok) {
+      console.error(
+        'Unable to load mock student data:',
+        response.status,
+        response.statusText
+      );
       return { error: 'FETCH_FAILED', status: response.status, data: null };
     }
     return {
       error: null,
       data: (await response.json()) as StudentDashboardDataList
     };
-  } catch {
+  } catch (error) {
+    console.error('Unable to load mock student data:', error);
     return { error: 'NETWORK_ERROR', data: null };
   }
 }

@@ -39,6 +39,7 @@ type ClassDashboardProps = {
   studentData: StudentDashboardData[];
   studentsAreEnrolledInSuperblocks: boolean[][];
   fetchError: string | null;
+  showMockDataHint?: boolean;
   isEmpty: boolean;
   joinLink: string;
   classroomName: string;
@@ -67,6 +68,54 @@ async function loadJoinRequests(
       ? [{ userId: pendingUser.id, email: pendingUser.email ?? '' }]
       : [];
   });
+}
+
+type ClassroomStudent = {
+  id: string;
+  email: string | null;
+  fccProperUserId: string | null;
+};
+
+async function loadStudentProgress(students: ClassroomStudent[]): Promise<{
+  studentData: StudentDashboardData[];
+  fetchError: string | null;
+  showMockDataHint: boolean;
+}> {
+  if (process.env.FCC_API_URL) {
+    return {
+      studentData: await fetchClassroomStudentData(students),
+      fetchError: null,
+      showMockDataHint: false
+    };
+  }
+
+  const mock = await fetchStudentData();
+  const mockDataFailed = Boolean(mock.error && mock.error !== 'MISSING_URL');
+  const isDevelopment = process.env.NODE_ENV === 'development';
+
+  if (mockDataFailed) {
+    console.error(
+      isDevelopment
+        ? `Unable to load mock student progress (${mock.error}). Run "pnpm run mock-fcc-data" to start the mock data server.`
+        : `Unable to load mock student progress (${mock.error}).`
+    );
+  }
+
+  const studentData = mock.data
+    ? students.map(
+        student =>
+          mock.data?.find(record => record.email === student.email) ?? {
+            email: student.email ?? '',
+            certifications: []
+          }
+      )
+    : [];
+
+  return {
+    studentData,
+    fetchError: mock.error,
+    showMockDataHint: isDevelopment && mockDataFailed
+  };
 }
 
 export async function getServerSideProps(
@@ -118,10 +167,11 @@ export async function getServerSideProps(
   // Curriculum (GraphQL) and student progress (fCC API or mock data) both
   // come from outside services. A failure in either becomes fetchError
   // instead of crashing the page.
-  let fetchError: string | null = null;
+  let fetchError: string | null;
+  let showMockDataHint = false;
   let dashboardObjs: DashboardBlock[][] = [];
   let totalChallenges = 0;
-  let studentData: StudentDashboardData[] | null = null;
+  let safeStudentData: StudentDashboardData[] = [];
   try {
     const superblockURLS = await getDashedNamesURLs(
       classroom.fccCertifications
@@ -138,28 +188,14 @@ export async function getServerSideProps(
       where: { id: { in: classroom.fccUserIds } },
       select: { id: true, email: true, fccProperUserId: true }
     });
-    if (process.env.FCC_API_URL) {
-      studentData = await fetchClassroomStudentData(students);
-    } else {
-      const mock = await fetchStudentData();
-      fetchError = mock.error;
-      // Mock mode shows the students in this class, using their mock
-      // progress record when the mock data has one.
-      studentData =
-        mock.data &&
-        students.map(
-          student =>
-            mock.data?.find(record => record.email === student.email) ?? {
-              email: student.email ?? '',
-              certifications: []
-            }
-        );
-    }
+    const progress = await loadStudentProgress(students);
+    safeStudentData = progress.studentData;
+    fetchError = progress.fetchError;
+    showMockDataHint = progress.showMockDataHint;
   } catch (error) {
     console.error('Unable to load student progress for the class page', error);
     fetchError = 'FETCH_FAILED';
   }
-  const safeStudentData = studentData ?? [];
 
   // Temporary check to map/accomodate hard-coded mock student data progress in unselected superblocks by teacher
   const studentsAreEnrolledInSuperblocks =
@@ -204,6 +240,7 @@ export async function getServerSideProps(
       totalChallenges: totalChallenges,
       studentsAreEnrolledInSuperblocks,
       fetchError: fetchError ?? null,
+      showMockDataHint,
       isEmpty: !fetchError && studentCount === 0,
       joinLink,
       classroomName: classroom.classroomName,
@@ -230,6 +267,7 @@ export default function Home({
   totalChallenges,
   studentData,
   fetchError,
+  showMockDataHint = false,
   isEmpty,
   joinLink,
   classroomName,
@@ -327,14 +365,22 @@ export default function Home({
               </Callout>
             ) : fetchError && fetchError !== 'MISSING_URL' ? (
               <Alert variant='danger'>
-                <p className='mb-0'>
-                  We couldn&apos;t load your students. Please try refreshing, or
-                  contact support at{' '}
-                  <a href='mailto:support@freecodecamp.org'>
-                    support@freecodecamp.org
-                  </a>{' '}
-                  if the problem persists.
-                </p>
+                {showMockDataHint ? (
+                  <p className='mb-0'>
+                    Unable to load mock student data. Start the mock data server
+                    by running <code>pnpm run mock-fcc-data</code>, then refresh
+                    this page.
+                  </p>
+                ) : (
+                  <p className='mb-0'>
+                    We couldn&apos;t load your students. Please try refreshing,
+                    or contact support at{' '}
+                    <a href='mailto:support@freecodecamp.org'>
+                      support@freecodecamp.org
+                    </a>{' '}
+                    if the problem persists.
+                  </p>
+                )}
               </Alert>
             ) : (
               <GlobalDashboardTable
