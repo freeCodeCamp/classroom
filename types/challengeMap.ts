@@ -36,8 +36,3 @@ export type ChallengeMapQuerySuperblock = {
 export type ChallengeMapQueryData = {
   superblocks: ChallengeMapQuerySuperblock[];
 };
-
-export type ChallengeMapGraphQLResponse = {
-  data: ChallengeMapQueryData;
-  errors?: unknown;
-};

@@ -24,13 +24,6 @@ export type SuperblocksQueryData = {
   superblocks?: Superblock[];
 };
 
-export type GraphQLResponse<T> = {
-  data?: T;
-  errors?: unknown;
-};
-
-export type SuperblocksGraphQLResponse = GraphQLResponse<SuperblocksQueryData>;
-
 export type SuperblockDashedNameAndTitle = {
   dashedName: string;
   title: string;

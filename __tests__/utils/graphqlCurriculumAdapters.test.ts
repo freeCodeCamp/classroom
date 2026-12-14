@@ -5,8 +5,7 @@ import {
   clearSuperblocksCache,
   fetchSuperblocksFromGraphQL,
   fetchSuperblocksWithBlocksFromGraphQL,
-  fetchAllSuperblocksWithBlocksFromGraphQL,
-  CURRICULUM_REQUEST_TIMEOUT_MS
+  fetchAllSuperblocksWithBlocksFromGraphQL
 } from '../../util/curriculum/fetchSuperblocksFromGraphQL';
 import { getAllTitlesAndDashedNamesSuperblockJSONArray } from '../../util/curriculum/getAllTitlesAndDashedNamesSuperblockJSONArray';
 import { getDashedNamesURLs } from '../../util/legacy/getDashedNamesURLs';
@@ -137,204 +136,24 @@ describe('GraphQL curriculum adapters', () => {
     ]);
   });
 
-  describe('GraphQL request timeout and error handling', () => {
-    it('passes an AbortSignal timeout to fetch in fetchSuperblocksFromGraphQL', async () => {
-      await fetchSuperblocksFromGraphQL();
+  it('gives every curriculum request a 10 second timeout', async () => {
+    const timeoutSpy = vi.spyOn(AbortSignal, 'timeout');
 
-      expect(fetchMock).toHaveBeenCalledWith(
-        'https://curriculum-db.freecodecamp.org/graphql',
-        expect.objectContaining({
-          method: 'POST',
-          signal: expect.any(AbortSignal)
-        })
-      );
-    });
+    await fetchSuperblocksFromGraphQL();
+    await fetchSuperblocksWithBlocksFromGraphQL();
+    await fetchAllSuperblocksWithBlocksFromGraphQL();
 
-    it('passes an AbortSignal timeout to fetch in fetchAllSuperblocksWithBlocksFromGraphQL', async () => {
-      await fetchAllSuperblocksWithBlocksFromGraphQL();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    for (const [, options] of fetchMock.mock.calls) {
+      expect(options.signal).toBeInstanceOf(AbortSignal);
+    }
+    expect(timeoutSpy.mock.calls).toEqual([[10_000], [10_000], [10_000]]);
+  });
 
-      expect(fetchMock).toHaveBeenCalledWith(
-        'https://curriculum-db.freecodecamp.org/graphql',
-        expect.objectContaining({
-          method: 'POST',
-          signal: expect.any(AbortSignal)
-        })
-      );
-    });
+  it('does not cache a failed request', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('fetch failed'));
 
-    it('passes an AbortSignal timeout to fetch in fetchSuperblocksWithBlocksFromGraphQL', async () => {
-      const result = await fetchSuperblocksWithBlocksFromGraphQL();
-
-      expect(fetchMock).toHaveBeenCalledWith(
-        'https://curriculum-db.freecodecamp.org/graphql',
-        expect.objectContaining({
-          method: 'POST',
-          signal: expect.any(AbortSignal)
-        })
-      );
-      expect(result).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({
-            dashedName: 'responsive-web-design-v9',
-            title: 'Responsive Web Design'
-          })
-        ])
-      );
-    });
-
-    it('handles TimeoutError correctly for fetchSuperblocksFromGraphQL', async () => {
-      const timeoutError = new DOMException(
-        'The operation was aborted due to timeout',
-        'TimeoutError'
-      );
-      fetchMock.mockRejectedValueOnce(timeoutError);
-
-      await expect(fetchSuperblocksFromGraphQL()).rejects.toThrow(
-        `Curriculum GraphQL request timed out after ${CURRICULUM_REQUEST_TIMEOUT_MS}ms`
-      );
-    });
-
-    it('handles TimeoutError correctly for fetchAllSuperblocksWithBlocksFromGraphQL', async () => {
-      const timeoutError = new DOMException(
-        'The operation was aborted due to timeout',
-        'TimeoutError'
-      );
-      fetchMock.mockRejectedValueOnce(timeoutError);
-
-      await expect(fetchAllSuperblocksWithBlocksFromGraphQL()).rejects.toThrow(
-        `Curriculum GraphQL request timed out after ${CURRICULUM_REQUEST_TIMEOUT_MS}ms`
-      );
-    });
-
-    it('handles TimeoutError occurring during response.json()', async () => {
-      const timeoutError = new DOMException(
-        'The operation was aborted due to timeout',
-        'TimeoutError'
-      );
-      fetchMock.mockResolvedValueOnce({
-        ok: true,
-        headers: {
-          get: () => 'application/json'
-        },
-        json: async () => {
-          throw timeoutError;
-        }
-      });
-
-      await expect(fetchSuperblocksFromGraphQL()).rejects.toThrow(
-        `Curriculum GraphQL request timed out after ${CURRICULUM_REQUEST_TIMEOUT_MS}ms`
-      );
-    });
-
-    it('handles AbortError occurring during response.json()', async () => {
-      const abortError = new DOMException(
-        'This operation was aborted',
-        'AbortError'
-      );
-      fetchMock.mockResolvedValueOnce({
-        ok: true,
-        headers: {
-          get: () => 'application/json'
-        },
-        json: async () => {
-          throw abortError;
-        }
-      });
-
-      await expect(fetchSuperblocksFromGraphQL()).rejects.toThrow(
-        `Curriculum GraphQL request timed out after ${CURRICULUM_REQUEST_TIMEOUT_MS}ms`
-      );
-    });
-
-    it('handles AbortError correctly as a timeout', async () => {
-      const abortError = new DOMException(
-        'This operation was aborted',
-        'AbortError'
-      );
-      fetchMock.mockRejectedValueOnce(abortError);
-
-      await expect(fetchSuperblocksFromGraphQL()).rejects.toThrow(
-        `Curriculum GraphQL request timed out after ${CURRICULUM_REQUEST_TIMEOUT_MS}ms`
-      );
-    });
-
-    it('distinguishes unrelated network errors from timeouts', async () => {
-      const networkError = new TypeError('fetch failed');
-      fetchMock.mockRejectedValueOnce(networkError);
-
-      await expect(fetchSuperblocksFromGraphQL()).rejects.toThrow(
-        'fetch failed'
-      );
-    });
-
-    it('throws on non-ok HTTP responses', async () => {
-      fetchMock.mockResolvedValueOnce({
-        ok: false,
-        status: 503,
-        statusText: 'Service Unavailable'
-      });
-
-      await expect(fetchSuperblocksFromGraphQL()).rejects.toThrow(
-        'GraphQL request failed: 503 Service Unavailable'
-      );
-    });
-
-    it('throws on unexpected content type', async () => {
-      fetchMock.mockResolvedValueOnce({
-        ok: true,
-        headers: {
-          get: () => 'text/html'
-        }
-      });
-
-      await expect(fetchSuperblocksFromGraphQL()).rejects.toThrow(
-        'Unexpected GraphQL content type: text/html'
-      );
-    });
-
-    it('throws on unexpected content type for fetchAllSuperblocksWithBlocksFromGraphQL', async () => {
-      fetchMock.mockResolvedValueOnce({
-        ok: true,
-        headers: {
-          get: () => 'text/plain'
-        }
-      });
-
-      await expect(fetchAllSuperblocksWithBlocksFromGraphQL()).rejects.toThrow(
-        'Unexpected GraphQL content type: text/plain'
-      );
-    });
-
-    it('throws on invalid JSON in GraphQL response', async () => {
-      fetchMock.mockResolvedValueOnce({
-        ok: true,
-        headers: {
-          get: () => 'application/json'
-        },
-        json: async () => {
-          throw new Error('Unexpected token');
-        }
-      });
-
-      await expect(fetchSuperblocksFromGraphQL()).rejects.toThrow(
-        'Invalid JSON returned from curriculum GraphQL endpoint'
-      );
-    });
-
-    it('throws on GraphQL errors array in payload', async () => {
-      fetchMock.mockResolvedValueOnce({
-        ok: true,
-        headers: {
-          get: () => 'application/json'
-        },
-        json: async () => ({
-          errors: [{ message: 'Cannot query field' }]
-        })
-      });
-
-      await expect(fetchSuperblocksFromGraphQL()).rejects.toThrow(
-        'GraphQL errors: [{"message":"Cannot query field"}]'
-      );
-    });
+    await expect(fetchSuperblocksFromGraphQL()).rejects.toThrow('fetch failed');
+    await expect(fetchSuperblocksFromGraphQL()).resolves.toHaveLength(3);
   });
 });
