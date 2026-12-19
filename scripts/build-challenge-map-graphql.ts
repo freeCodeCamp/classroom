@@ -3,9 +3,12 @@ import { dirname } from 'path';
 import { fileURLToPath } from 'url';
 import type {
   ChallengeMap,
-  ChallengeMapGraphQLResponse,
   ChallengeMapQueryData
 } from '../types/challengeMap.ts';
+import { CURRICULUM_GRAPHQL_ENDPOINT } from '../util/curriculum/constants.ts';
+import { postCurriculumQuery } from '../util/curriculum/postCurriculumQuery.ts';
+import { challengeMapQueryDataSchema } from '../util/curriculum/responseSchemas.ts';
+import { parseResponse } from '../util/parseResponse.ts';
 
 /**
  * Build challenge map from freeCodeCamp GraphQL Curriculum Database
@@ -29,7 +32,9 @@ import type {
  *   element as the canonical value.
  */
 
-const GRAPHQL_ENDPOINT = 'https://curriculum-db.freecodecamp.org/graphql';
+// This query returns every challenge, so it gets more time than the app's
+// 10 second limit. Without a limit, a stalled server holds CI for ~5 minutes.
+export const REQUEST_TIMEOUT_MS = 60_000;
 const OUTPUT_PATH = fileURLToPath(
   new URL('../data/challengeMap.json', import.meta.url)
 );
@@ -55,35 +60,15 @@ const CHALLENGE_MAP_QUERY = `
 /**
  * Fetch curriculum data from GraphQL API
  */
-async function fetchCurriculumData(): Promise<ChallengeMapQueryData> {
+export async function fetchCurriculumData(): Promise<ChallengeMapQueryData> {
   console.log('🔄 Fetching curriculum from GraphQL API...');
-  console.log(`   Endpoint: ${GRAPHQL_ENDPOINT}`);
+  console.log(`   Endpoint: ${CURRICULUM_GRAPHQL_ENDPOINT}`);
 
-  const response = await fetch(GRAPHQL_ENDPOINT, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({
-      query: CHALLENGE_MAP_QUERY
-    })
-  });
-
-  if (!response.ok) {
-    throw new Error(
-      `GraphQL request failed: ${response.status} ${response.statusText}`
-    );
-  }
-
-  const result = (await response.json()) as ChallengeMapGraphQLResponse;
-
-  if (result.errors) {
-    throw new Error(
-      `GraphQL errors: ${JSON.stringify(result.errors, null, 2)}`
-    );
-  }
-
-  return result.data;
+  const data = await postCurriculumQuery(
+    CHALLENGE_MAP_QUERY,
+    REQUEST_TIMEOUT_MS
+  );
+  return parseResponse(challengeMapQueryDataSchema, data, 'Curriculum GraphQL');
 }
 
 /**
@@ -197,5 +182,7 @@ async function buildChallengeMapFromGraphQL(): Promise<void> {
   }
 }
 
-// Execute
-buildChallengeMapFromGraphQL();
+// Run only when Node runs this file, not when a test imports it.
+if (import.meta.main) {
+  buildChallengeMapFromGraphQL();
+}

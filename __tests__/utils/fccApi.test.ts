@@ -120,6 +120,17 @@ describe('FCC API handshake', () => {
         'Failed to look up fCC user ID'
       );
     });
+
+    it('reports a clear error when the response has no userId', async () => {
+      fetchMock.mockResolvedValue({
+        ok: true,
+        json: async () => ({ user_id: 'abc123' })
+      });
+
+      await expect(fetchUserIdByEmail('student@example.com')).rejects.toThrow(
+        'freeCodeCamp API get-user-id response has an unexpected shape: userId: Invalid input: expected string, received undefined'
+      );
+    });
   });
 
   // ---------------------------------------------------------------------------
@@ -259,6 +270,30 @@ describe('FCC API handshake', () => {
         'Forbidden'
       );
       consoleSpy.mockRestore();
+    });
+
+    it('reports a clear error when the response has no data object', async () => {
+      fetchMock.mockResolvedValue({
+        ok: true,
+        json: async () => ({ users: {} })
+      });
+
+      await expect(fetchUserData(['uid1'])).rejects.toThrow(
+        'freeCodeCamp API get-user-data response has an unexpected shape: data:'
+      );
+    });
+
+    it('names the changed field when a completed challenge has an unexpected shape', async () => {
+      fetchMock.mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          data: { uid1: [{ id: 'abc', completedDate: '2024-01-01' }] }
+        })
+      });
+
+      await expect(fetchUserData(['uid1'])).rejects.toThrow(
+        'data.uid1[0].completedDate: Invalid input: expected number, received string'
+      );
     });
   });
 

@@ -1,6 +1,10 @@
 export const CURRICULUM_GRAPHQL_ENDPOINT =
   'https://curriculum-db.freecodecamp.org/graphql';
 
+// Without a timeout, Node's fetch waits about 5 minutes for a stalled server,
+// and the page that called it does not render in the meantime.
+export const CURRICULUM_REQUEST_TIMEOUT_MS = 10_000;
+
 /* TODO: Remove these once the graphql database has a filter available for these sections.
     
 query GetSuperblocksForClassroom {

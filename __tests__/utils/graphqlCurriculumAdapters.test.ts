@@ -1,11 +1,24 @@
 const fetchMock = vi.fn();
 global.fetch = fetchMock;
 
-import { clearSuperblocksCache } from '../../util/curriculum/fetchSuperblocksFromGraphQL';
+import {
+  clearSuperblocksCache,
+  fetchSuperblocksFromGraphQL,
+  fetchSuperblocksWithBlocksFromGraphQL,
+  fetchAllSuperblocksWithBlocksFromGraphQL
+} from '../../util/curriculum/fetchSuperblocksFromGraphQL';
 import { getAllTitlesAndDashedNamesSuperblockJSONArray } from '../../util/curriculum/getAllTitlesAndDashedNamesSuperblockJSONArray';
 import { getDashedNamesURLs } from '../../util/legacy/getDashedNamesURLs';
 import { getNonDashedNamesURLs } from '../../util/legacy/getNonDashedNamesURLs';
 import { getSuperBlockJsons } from '../../util/legacy/getSuperBlockJsons';
+
+function mockGraphQLBody(body: unknown) {
+  fetchMock.mockResolvedValue({
+    ok: true,
+    headers: { get: () => 'application/json' },
+    json: async () => body
+  });
+}
 
 describe('GraphQL curriculum adapters', () => {
   const mockGraphQLResponse = {
@@ -111,6 +124,42 @@ describe('GraphQL curriculum adapters', () => {
     ]);
   });
 
+  it('names the changed field when a superblock has an unexpected shape', async () => {
+    mockGraphQLBody({
+      data: {
+        superblocks: [{ dashedName: 42, name: 'Broken', isCertification: true }]
+      }
+    });
+
+    await expect(fetchSuperblocksFromGraphQL()).rejects.toThrow(
+      'Curriculum GraphQL response has an unexpected shape: superblocks[0].dashedName: Invalid input: expected string, received number'
+    );
+  });
+
+  it('reports a clear error when the response has no superblocks list', async () => {
+    mockGraphQLBody({ data: { superBlocks: [] } });
+
+    await expect(fetchSuperblocksFromGraphQL()).rejects.toThrow(
+      'Curriculum GraphQL response has an unexpected shape: superblocks:'
+    );
+  });
+
+  it('reports a clear error when the response has no data', async () => {
+    mockGraphQLBody({});
+
+    await expect(fetchAllSuperblocksWithBlocksFromGraphQL()).rejects.toThrow(
+      'Curriculum GraphQL response has an unexpected shape: (root):'
+    );
+  });
+
+  it('does not cache an empty superblocks list', async () => {
+    mockGraphQLBody({ data: { superblocks: [] } });
+    await expect(fetchSuperblocksFromGraphQL()).resolves.toEqual([]);
+
+    mockGraphQLBody(mockGraphQLResponse);
+    await expect(fetchSuperblocksFromGraphQL()).resolves.toHaveLength(3);
+  });
+
   it('builds legacy-compatible block payload from GraphQL', async () => {
     const result = await getSuperBlockJsons(['responsive-web-design-v9']);
 
@@ -129,5 +178,26 @@ describe('GraphQL curriculum adapters', () => {
         }
       }
     ]);
+  });
+
+  it('gives every curriculum request a 10 second timeout', async () => {
+    const timeoutSpy = vi.spyOn(AbortSignal, 'timeout');
+
+    await fetchSuperblocksFromGraphQL();
+    await fetchSuperblocksWithBlocksFromGraphQL();
+    await fetchAllSuperblocksWithBlocksFromGraphQL();
+
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    for (const [, options] of fetchMock.mock.calls) {
+      expect(options.signal).toBeInstanceOf(AbortSignal);
+    }
+    expect(timeoutSpy.mock.calls).toEqual([[10_000], [10_000], [10_000]]);
+  });
+
+  it('does not cache a failed request', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('fetch failed'));
+
+    await expect(fetchSuperblocksFromGraphQL()).rejects.toThrow('fetch failed');
+    await expect(fetchSuperblocksFromGraphQL()).resolves.toHaveLength(3);
   });
 });
