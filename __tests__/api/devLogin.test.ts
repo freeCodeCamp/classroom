@@ -24,7 +24,7 @@ const createRes = () => {
 };
 
 const createReq = (
-  body: Record<string, string | string[]>,
+  body: unknown,
   method = 'POST',
   cookies: Record<string, string> = {},
   headers: Record<string, string> = { 'sec-fetch-site': 'same-origin' }
@@ -159,6 +159,30 @@ describe('POST /api/auth/dev-login', () => {
     expect(prisma.user.upsert).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { label: 'a text/plain string', body: 'email=admin@classroom.local\r\n' },
+    { label: 'an empty string', body: '' },
+    { label: 'null', body: null },
+    { label: 'undefined', body: undefined },
+    { label: 'an array', body: ['teacher@classroom.local'] },
+    { label: 'a number', body: 42 },
+    { label: 'a boolean', body: true }
+  ])('returns 400 when the request body is $label', async ({ body }) => {
+    enableDevMode();
+    const { res, redirect } = createRes();
+
+    await handler(createReq(body), res);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith({
+      error: 'Request body must be an object'
+    });
+    expect(prisma.user.upsert).not.toHaveBeenCalled();
+    expect(prisma.session.create).not.toHaveBeenCalled();
+    expect(res.setHeader).not.toHaveBeenCalled();
+    expect(redirect).not.toHaveBeenCalled();
+  });
+
   describe('success', () => {
     it('upserts the user by email', async () => {
       enableDevMode();
@@ -257,6 +281,27 @@ describe('POST /api/auth/dev-login', () => {
         create: { email: 'teacher@classroom.local', name: 'teacher' },
         update: {}
       });
+    });
+
+    it('accepts a null-prototype body object from form-urlencoded parsing', async () => {
+      enableDevMode();
+      const { res, redirect } = createRes();
+      const formBody = Object.assign(
+        Object.create(null) as Record<string, string>,
+        {
+          email: 'admin@classroom.local',
+          callbackUrl: '/admin'
+        }
+      );
+
+      await handler(createReq(formBody), res);
+
+      expect(prisma.user.upsert).toHaveBeenCalledWith({
+        where: { email: 'admin@classroom.local' },
+        create: { email: 'admin@classroom.local', name: 'admin' },
+        update: {}
+      });
+      expect(redirect).toHaveBeenCalledWith(302, '/admin');
     });
 
     it('uses the secure cookie name and flag for an https NEXTAUTH_URL', async () => {
