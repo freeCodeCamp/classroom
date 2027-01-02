@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import type { NextApiRequest, NextApiResponse } from 'next';
 import prisma from '../../../prisma/prisma';
+import { isRecord } from '../../../util/classroomValidation';
 import { safeCallbackPath } from '../../../util/safeCallbackPath';
 
 const DEFAULT_EMAIL = 'teacher@classroom.local';
@@ -32,7 +33,12 @@ export default async function handler(
     return;
   }
 
-  const body = (req.body ?? {}) as Record<string, unknown>;
+  const body: unknown = req.body;
+  if (!isRecord(body)) {
+    res.status(400).json({ error: 'Request body must be an object' });
+    return;
+  }
+
   const rawEmail = body.email;
   const email = rawEmail === undefined ? DEFAULT_EMAIL : rawEmail;
 
